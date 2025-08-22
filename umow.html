@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Umów na spotkanie</title>
+
+  <style>
+    :root{--gap:1rem;--radius:12px;--shadow:0 4px 20px rgba(0,0,0,.08);--bg:#f7f7fb;--card:#ffffff;--txt:#111}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial,'Noto Sans',sans-serif;line-height:1.5;color:var(--txt);background:var(--bg);margin:0;padding:2rem}
+    .container{max-width:900px;margin:0 auto}
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:clamp(1rem,2vw,2rem)}
+    h1,h2{margin:.2em 0 .6em}
+    form{display:grid;gap:var(--gap)}
+    label{font-size:.95rem;font-weight:600}
+    input,button{font:inherit}
+    input{width:100%;border:1px solid #e5e7eb;border-radius:10px;padding:.8rem .9rem;background:#fff}
+    button{border:0;border-radius:12px;padding:.9rem 1.1rem;cursor:pointer;box-shadow:var(--shadow)}
+    .primary{background:#0ea5e9;color:white}
+    .muted{opacity:.8}
+    .row{display:grid;gap:var(--gap);grid-template-columns:1fr 1fr}
+    table{width:100%;border-collapse:collapse;border-radius:12px;overflow:hidden;background:var(--card);box-shadow:var(--shadow)}
+    th,td{padding:.9rem 1rem;border-bottom:1px solid #eee;text-align:left;font-size:.95rem}
+    th{background:#fafafa}
+    .badge{display:inline-block;padding:.25rem .55rem;background:#eef6ff;border-radius:999px;font-size:.8rem}
+    .actions{display:flex;gap:.5rem}
+    .hidden{display:none!important}
+    .topbar{display:flex;align-items:center;gap:1rem;margin-bottom:1rem}
+    .topbar a{font-weight:600;text-decoration:none}
+  </style>
+    
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <a href="./" aria-label="Powrót na stronę główną">← Wróć</a>
+      <span class="muted">/ Umów na spotkanie</span>
+    </div>
+    <div class="card">
+      <h1>Umów na spotkanie</h1>
+      <p class="muted">Wypełnij krótkie pola, a my skontaktujemy się, by potwierdzić termin.</p>
+      <form id="appointmentForm" autocomplete="on">
+        <div class="row">
+          <div>
+            <label for="full_name">Imię i nazwisko</label>
+            <input id="full_name" name="full_name" type="text" placeholder="Jan Kowalski" required>
+          </div>
+          <div>
+            <label for="email">E‑mail</label>
+            <input id="email" name="email" type="email" placeholder="jan@przyklad.pl" required>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="date">Data spotkania</label>
+            <input id="date" name="date" type="date" required>
+          </div>
+          <div>
+            <label for="time">Godzina (opcjonalnie)</label>
+            <input id="time" name="time" type="time" step="900">
+          </div>
+        </div>
+        <button class="primary" type="submit">Wyślij zgłoszenie</button>
+        <div id="status" class="muted" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+<script>
+(function() { 
+  const d = document.getElementById('date');
+  if (d) { d.min = new Date().toISOString().split('T')[0]; }
+})();
+
+const form = document.getElementById('appointmentForm');
+const statusEl = document.getElementById('status');
+
+async function submitForm(e) {
+  e.preventDefault();
+  statusEl.textContent = 'Wysyłanie...';
+  const data = {
+    full_name: form.full_name.value.trim(),
+    email: form.email.value.trim(),
+    date: form.date.value,
+    time: form.time.value || null
+  };
+  try {
+    const res = await fetch('/api/appointments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(t || 'Błąd sieci');
+    }
+    statusEl.textContent = '✅ Zgłoszenie zapisane. Wkrótce się odezwiemy.';
+    form.reset();
+  } catch (err) {
+    statusEl.textContent = '❌ Nie udało się zapisać. Sprawdź połączenie lub spróbuj ponownie.';
+    console.error(err);
+  }
+}
+form.addEventListener('submit', submitForm);
+</script>
+</body>
+</html>

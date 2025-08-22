@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Panel admina — Umówienia</title>
+
+  <style>
+    :root{--gap:1rem;--radius:12px;--shadow:0 4px 20px rgba(0,0,0,.08);--bg:#f7f7fb;--card:#ffffff;--txt:#111}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial,'Noto Sans',sans-serif;line-height:1.5;color:var(--txt);background:var(--bg);margin:0;padding:2rem}
+    .container{max-width:900px;margin:0 auto}
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:clamp(1rem,2vw,2rem)}
+    h1,h2{margin:.2em 0 .6em}
+    form{display:grid;gap:var(--gap)}
+    label{font-size:.95rem;font-weight:600}
+    input,button{font:inherit}
+    input{width:100%;border:1px solid #e5e7eb;border-radius:10px;padding:.8rem .9rem;background:#fff}
+    button{border:0;border-radius:12px;padding:.9rem 1.1rem;cursor:pointer;box-shadow:var(--shadow)}
+    .primary{background:#0ea5e9;color:white}
+    .muted{opacity:.8}
+    .row{display:grid;gap:var(--gap);grid-template-columns:1fr 1fr}
+    table{width:100%;border-collapse:collapse;border-radius:12px;overflow:hidden;background:var(--card);box-shadow:var(--shadow)}
+    th,td{padding:.9rem 1rem;border-bottom:1px solid #eee;text-align:left;font-size:.95rem}
+    th{background:#fafafa}
+    .badge{display:inline-block;padding:.25rem .55rem;background:#eef6ff;border-radius:999px;font-size:.8rem}
+    .actions{display:flex;gap:.5rem}
+    .hidden{display:none!important}
+    .topbar{display:flex;align-items:center;gap:1rem;margin-bottom:1rem}
+    .topbar a{font-weight:600;text-decoration:none}
+  </style>
+    
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <a href="../" aria-label="Powrót na stronę główną">← Wróć</a>
+      <span class="muted">/ Panel admina</span>
+    </div>
+
+    <div id="loginView" class="card">
+      <h1>Logowanie do panelu</h1>
+      <p class="muted">Użyj domyślnych danych: <span class="badge">login: 123</span> <span class="badge">hasło: 123</span></p>
+      <form id="loginForm">
+        <div class="row">
+          <div>
+            <label for="user">Login</label>
+            <input id="user" name="user" type="text" required value="123">
+          </div>
+          <div>
+            <label for="pass">Hasło</label>
+            <input id="pass" name="pass" type="password" required value="123">
+          </div>
+        </div>
+        <button class="primary" type="submit">Zaloguj</button>
+        <div id="loginStatus" class="muted"></div>
+      </form>
+    </div>
+
+    <div id="appView" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;">
+        <h1>Umówienia</h1>
+        <div class="actions">
+          <button id="refreshBtn">Odśwież</button>
+          <button id="logoutBtn">Wyloguj</button>
+        </div>
+      </div>
+      <div style="overflow:auto">
+        <table id="dataTable" aria-label="Lista umówionych spotkań">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Godzina</th>
+              <th>Imię i nazwisko</th>
+              <th>E-mail</th>
+              <th>Dodano</th>
+              <th>Akcje</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+const BASIC_EXPECTED = 'Basic MTIzOjEyMw=='; // '123:123' w base64
+const KEY = 'adminAuth';
+
+function show(view) {
+  document.getElementById('loginView').classList.toggle('hidden', view !== 'login');
+  document.getElementById('appView').classList.toggle('hidden', view !== 'app');
+}
+
+function isAuthed() { return sessionStorage.getItem(KEY) === BASIC_EXPECTED; }
+
+async function fetchJSON(url, opts={}) {
+  const headers = opts.headers || {}
+  if (isAuthed()) headers['Authorization'] = BASIC_EXPECTED;
+  const res = await fetch(url, {...opts, headers});
+  if (!res.ok) throw new Error(await res.text());
+  return await res.json();
+}
+
+function renderRows(rows) {
+  const tbody = document.querySelector('#dataTable tbody');
+  tbody.innerHTML = '';
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 6;
+    td.textContent = 'Brak rekordów';
+    tbody.appendChild(tr).appendChild(td);
+    return;
+  }
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${r.date || '-'}</td>
+      <td>${r.time || '-'}</td>
+      <td>${r.full_name}</td>
+      <td><a href="mailto:${r.email}">${r.email}</a></td>
+      <td>${new Date(r.created_at).toLocaleString()}</td>
+      <td class="actions">
+        <button data-id="${r.id}" class="del">Usuń</button>
+      </td>`;
+    tbody.appendChild(tr);
+  }
+  tbody.querySelectorAll('button.del').forEach(btn => btn.addEventListener('click', async (e) => {
+    const id = e.currentTarget.getAttribute('data-id');
+    if (!confirm('Usunąć ten wpis?')) return;
+    try {
+      const res = await fetch('/api/appointments/' + id, {
+        method: 'DELETE',
+        headers: { 'Authorization': BASIC_EXPECTED }
+      });
+      if (!res.ok) throw new Error(await res.text());
+      await loadData();
+    } catch (err) {
+      alert('Błąd usuwania: ' + err.message);
+    }
+  }));
+}
+
+async function loadData() {
+  try {
+    const rows = await fetchJSON('/api/appointments');
+    renderRows(rows);
+  } catch (err) {
+    console.error(err);
+    if (/Unauthorized|401/.test(err.message)) {
+      sessionStorage.removeItem(KEY);
+      show('login');
+    }
+  }
+}
+
+document.getElementById('loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const u = document.getElementById('user').value.trim();
+  const p = document.getElementById('pass').value.trim();
+  const ok = (u === '123' && p === '123');
+  const st = document.getElementById('loginStatus');
+  if (ok) {
+    sessionStorage.setItem(KEY, BASIC_EXPECTED);
+    st.textContent = '';
+    show('app');
+    loadData();
+  } else {
+    st.textContent = 'Nieprawidłowy login lub hasło.';
+  }
+});
+
+document.getElementById('refreshBtn').addEventListener('click', loadData);
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  sessionStorage.removeItem(KEY);
+  show('login');
+});
+
+if (isAuthed()) {
+  show('app');
+  loadData();
+} else {
+  show('login');
+}
+</script>
+</body>
+</html>
